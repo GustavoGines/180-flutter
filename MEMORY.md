@@ -22,4 +22,5 @@
 
 ## Decisiones Técnicas Activas
 - **Firebase App ID (`dev`)**: `1:1060028047975:android:8a3b5522dab182726aeac2` (`groups: staff`, APK `app-dev-release.apk`).
-- **Build Number Creciente**: Mantener siempre el sufijo `+XX` en `pubspec.yaml` por encima del último distribuido (`+59` en `v2.4.5`, `+60`/`+61` en adelante).
+- **`force_compile_sdk.gradle` Obligatorio en Release**: Fuerza `compileSdkVersion 36` en todos los plugins (`subprojects`) antes de `evaluationDependsOn(":app")`; sin él, `:flutter_keyboard_visibility:checkReleaseAarMetadata` falla en builds `--release` (`android-31` vs AndroidX `>= 34`).
+- **Build Number Automático en CI**: `deploy-android.yml` inyecta `--build-name` y `--build-number=${{ github.run_number }}` (`>= 71`) automáticamente y soporta tanto tags `v*.*.*` como `workflow_dispatch` de 1 clic.

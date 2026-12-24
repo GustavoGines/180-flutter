@@ -52,8 +52,12 @@ android {
     // --- BUILD TYPES ---
     buildTypes {
         getByName("release") {
-            // Firma permanente configurada
-            signingConfig = signingConfigs.getByName("release")
+            // Firma permanente si existe key.properties (CI/release), fallback debug para pruebas locales
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             isShrinkResources = false
             // Fallbacks por si alguna lib solo publica 'profile' o 'debug'
