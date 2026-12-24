@@ -28,6 +28,10 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "com.one80.pasteleria.pasteleria_180_flutter"
         minSdk = flutter.minSdkVersion
