@@ -4,25 +4,93 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión semántica a publicar (ej: 2.4.8)'
+        required: true
+        type: string
+      release_notes:
+        description: 'Notas para el grupo staff (opcional: vacío = últimos commits automáticos)'
+        required: false
+        default: ''
+        type: string
+      create_tag:
+        description: 'Crear tag vX.Y.Z automáticamente en GitHub al finalizar'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
   build:
+    name: Build & Distribute Android (dev -> staff)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
+      - name: Checkout code (full history for release notes)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version, build number & release notes
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            RAW_VER="$INPUT_VERSION"
+          else
+            RAW_VER="$REF_NAME"
+          fi
+
+          # Normaliza quitando prefijo 'v' y cualquier '+build' (ej. v2.4.8+61 -> 2.4.8)
+          CLEAN_VER=$(echo "$RAW_VER" | sed -E 's/^v//; s/\+.*$//' | xargs)
+          if ! echo "$CLEAN_VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Versión inválida '$RAW_VER'. Usa formato X.Y.Z (ej: 2.4.8)."
+            exit 1
+          fi
+
+          echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "build_number=$RUN_NUM" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$INPUT_NOTES" ]; then
+            printf "180° App v%s (Build #%s)\n\n%s\n" "$CLEAN_VER" "$RUN_NUM" "$INPUT_NOTES" > release_notes.txt
+          else
+            PREV_TAG=$(git describe --tags --abbrev=0 "HEAD^" 2>/dev/null || echo "")
+            if [ -n "$PREV_TAG" ]; then
+              COMMITS=$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"• %s" | head -n 15)
+            else
+              COMMITS=$(git log -n 8 --no-merges --pretty=format:"• %s")
+            fi
+            if [ -z "$COMMITS" ]; then
+              COMMITS="• Mejoras de estabilidad y correcciones generales."
+            fi
+            printf "180° App v%s (Build #%s)\n\nCambios incluidos:\n%s\n" "$CLEAN_VER" "$RUN_NUM" "$COMMITS" > release_notes.txt
+          fi
+
+          echo "=== Resumen de Release ==="
+          cat release_notes.txt
 
       - name: Setup Java 21
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
+          cache: 'gradle'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.x'
           channel: 'stable'
+          cache: true
 
       - name: Install Dependencies
         run: flutter pub get
@@ -31,8 +99,14 @@ jobs:
         run: dart run build_runner build
 
       - name: Create keystore.jks
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::El secret KEYSTORE_BASE64 no está configurado en GitHub."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/upload-keystore.jks
 
       - name: Create key.properties
         run: |
@@ -44,8 +118,13 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses || true
 
-      - name: Build APK
-        run: flutter build apk --release --flavor dev --dart-define=API_BASE=https://one80-api.onrender.com/api
+      - name: Build APK (auto versionName & versionCode)
+        run: |
+          flutter build apk --release --flavor dev \
+            --build-name="${{ steps.meta.outputs.version }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}" \
+            --dart-define=FLAVOR=dev \
+            --dart-define=API_BASE=https://one80-api.onrender.com/api
 
       - name: Upload to Firebase App Distribution
         uses: wzieba/Firebase-Distribution-Github-Action@v1
@@ -54,4 +133,19 @@ jobs:
           token: ${{ secrets.FIREBASE_TOKEN }}
           groups: staff
           file: build/app/outputs/flutter-apk/app-dev-release.apk
-          releaseNotes: "Release ${{ github.ref_name }}"
+          releaseNotesFile: release_notes.txt
+
+      - name: Create Git Tag on manual dispatch (if requested)
+        if: github.event_name == 'workflow_dispatch' && inputs.create_tag == true
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
+            echo "El tag $TAG_NAME ya existe; se omite creación."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag "$TAG_NAME"
+            git push origin "$TAG_NAME"
+            echo "Tag $TAG_NAME creado y publicado."
+          fi

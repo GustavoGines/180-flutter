@@ -31,14 +31,19 @@ Opera sincronizada con el backend hermano **`180-API`** (`C:\laragon\www\180-API
 - **`dev`**: `applicationId` `com.one80.pasteleria.pasteleria_180_flutter.dev` · Nombre: `"Pastelería 180 (Dev)"` · Incluye el SDK completo `com.google.firebase:firebase-appdistribution` para avisar y descargar actualizaciones dentro de la app.
 - **`prod`**: `applicationId` `com.one80.pasteleria.pasteleria_180_flutter` · Nombre: `"Pastelería 180"` · Incluye solo `firebase-appdistribution-api` (sin SDK de tester en producción).
 
-### 3.2 Distribución Automática por GitHub Actions (Método Principal)
-El workflow [deploy-android.yml](file:///c:/laragon/www/180-flutter/.github/workflows/deploy-android.yml) se dispara automáticamente al pushear un tag `v*.*.*`:
-1. Configura **Java 21 (Temurin)** y **Flutter `3.47.x` (`stable`)** sobre `ubuntu-latest`.
-2. Ejecuta `flutter pub get` y `dart run build_runner build`.
-3. Reconstruye `android/app/upload-keystore.jks` y `android/key.properties` desde GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`).
-4. Compila el APK firmado con Gradle `9.3.1` / AGP `9.1.0`:
-   `flutter build apk --release --flavor dev --dart-define=API_BASE=https://one80-api.onrender.com/api`
-5. Sube `build/app/outputs/flutter-apk/app-dev-release.apk` a **Firebase App Distribution** para el grupo `staff` (`FIREBASE_APP_ID`, `FIREBASE_TOKEN`).
+### 3.2 Distribución Automática por GitHub Actions (Método Principal — 1 Clic o Tag)
+El workflow [deploy-android.yml](file:///c:/laragon/www/180-flutter/.github/workflows/deploy-android.yml) soporta dos modos sin necesidad de correr comandos largos ni editar `pubspec.yaml` a mano:
+- **Por Tag**: `git tag v2.4.8` + `git push origin v2.4.8`.
+- **Por Botón en GitHub (`workflow_dispatch`)**: Pestaña *Actions* -> *Deploy Android to Firebase* -> *Run workflow* (ingresando `version`, notas opcionales y opción de crear el tag automáticamente).
+
+Pasos automatizados:
+1. Configura **Java 21 (Temurin)** con caché de Gradle y **Flutter `3.47.x` (`stable`)** con caché de SDK sobre `ubuntu-latest`.
+2. Calcula automáticamente `versionName` desde el tag/input y `versionCode` creciente usando `${{ github.run_number }}` (`>= 70`), y genera las notas de versión desde los últimos commits si no se indicaron notas manuales.
+3. Ejecuta `flutter pub get`, `dart run build_runner build` y acepta licencias del Android SDK.
+4. Compila el APK firmado con Gradle `9.3.1` / AGP `9.1.0` pasando `--build-name`, `--build-number`, `--dart-define=FLAVOR=dev` y `--dart-define=API_BASE=https://one80-api.onrender.com/api`.
+5. Sube `build/app/outputs/flutter-apk/app-dev-release.apk` con `release_notes.txt` a **Firebase App Distribution** para el grupo `staff`.
+
+Adicionalmente, [flutter-ci.yml](file:///c:/laragon/www/180-flutter/.github/workflows/flutter-ci.yml) ejecuta `flutter analyze` y `flutter test` automáticamente en cada push o PR a `main`/`develop`.
 
 ### 3.3 Distribución Manual por Firebase CLI (Alternativa Local)
 Si se cuenta localmente con `android/key.properties`, `android/app/upload-keystore.jks` y sesión activa en `firebase-tools`:
