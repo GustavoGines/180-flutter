@@ -32,9 +32,19 @@ Opera sincronizada con el backend hermano **`180-API`** (`C:\laragon\www\180-API
 - **`prod`**: `applicationId` `com.one80.pasteleria.pasteleria_180_flutter` · Nombre: `"Pastelería 180"` · Incluye solo `firebase-appdistribution-api` (sin SDK de tester en producción).
 
 ### 3.2 Distribución Automática por GitHub Actions (Método Principal — 1 Clic o Tag)
+> **Recordatorio clave**: `git push origin main` solo sube el código y **no** sube tags. Para que arranque el Action desde consola hay que ejecutar `git push origin vX.Y.Z`.
+
 El workflow [deploy-android.yml](file:///c:/laragon/www/180-flutter/.github/workflows/deploy-android.yml) soporta dos modos sin necesidad de correr comandos largos ni editar `pubspec.yaml` a mano:
-- **Por Tag**: `git tag v2.4.8` + `git push origin v2.4.8`.
-- **Por Botón en GitHub (`workflow_dispatch`)**: Pestaña *Actions* -> *Deploy Android to Firebase* -> *Run workflow* (ingresando `version`, notas opcionales y opción de crear el tag automáticamente).
+- **Opción A — Por Consola (Tag Git)**:
+  ```powershell
+  cd C:\laragon\www\180-flutter
+  git push origin main
+  git tag v2.5.0
+  git push origin v2.5.0
+  # Verificar que el tag llegó a GitHub:
+  git ls-remote --tags origin | Select-Object -Last 5
+  ```
+- **Opción B — Con 1 Clic en GitHub (`workflow_dispatch`, sin consola)**: Pestaña *Actions* -> *Deploy Android to Firebase* -> *Run workflow* (ingresando `version`, ej. `2.5.0`, notas opcionales y `create_tag: true` para que cree el tag automáticamente).
 
 Pasos automatizados:
 1. Configura **Java 21 (Temurin)** con caché de Gradle y **Flutter `3.47.x` (`stable`)** con caché de SDK sobre `ubuntu-latest`.

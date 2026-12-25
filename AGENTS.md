@@ -17,6 +17,15 @@ Este documento establece las directivas obligatorias e inquebrantables para cual
    - Los mensajes de commit deben redactarse **siempre en español** (`fix:`, `feat:`, `chore:`).
 3. **AUTORIZACIÓN PREVIA ANTES DE COMANDOS DESTRUCTIVOS**:
    - Prohibido ejecutar sin permiso explícito `git reset --hard`, `git checkout -- .`, `git clean -fd`, `Remove-Item -Recurse` / `rm -rf` sobre código fuente o eliminación de ramas/tags.
+4. **PROCEDIMIENTO OFICIAL PARA SUBIR UN TAG / RELEASE (`vX.Y.Z`)**:
+   - **Importante**: `git push origin main` solo sube la rama y **NO** sube tags ni dispara el build del APK. El comando que dispara GitHub Actions es `git push origin vX.Y.Z`.
+   - **Opción A — Por Consola (previa doble confirmación)**:
+     1. No hace falta editar `pubspec.yaml` a mano (el Action inyecta `--build-name` desde el tag y `--build-number=${{ github.run_number }}` automáticamente).
+     2. Ejecutar:
+        `git push origin main` → `git tag vX.Y.Z` → `git push origin vX.Y.Z`
+   - **Opción B — Con 1 Clic desde GitHub Web (sin consola)**:
+     - Ir a GitHub → *Actions* → *Deploy Android to Firebase* → *Run workflow*, ingresar la versión (ej. `2.5.0`) y notas opcionales. Sube el APK al grupo `staff` y crea el tag `v2.5.0` automáticamente.
+   - **Verificar en GitHub que el tag subió**: `git ls-remote --tags origin | Select-Object -Last 5`
 
 ---
 
